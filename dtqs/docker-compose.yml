@@ -1,0 +1,69 @@
+version: '3.8'
+
+services:
+  mongodb:
+    image: mongo:6.0
+    container_name: dtqs-mongodb
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongodb_data:/data/db
+    environment:
+      MONGO_INITDB_DATABASE: dtqs
+    networks:
+      - dtqs-network
+
+  queue-manager:
+    build:
+      context: .
+      dockerfile: Dockerfile.queue-manager
+    container_name: dtqs-queue-manager
+    ports:
+      - "50051:50051"
+    environment:
+      MONGO_URI: mongodb://mongodb:27017
+      MONGO_DB: dtqs
+      GRPC_PORT: 50051
+    depends_on:
+      - mongodb
+    networks:
+      - dtqs-network
+    restart: unless-stopped
+
+  api-gateway:
+    build:
+      context: .
+      dockerfile: Dockerfile.api-gateway
+    container_name: dtqs-api-gateway
+    ports:
+      - "8080:8080"
+    environment:
+      QUEUE_MANAGER_ADDR: queue-manager:50051
+      PORT: 8080
+      API_KEY: your-secret-api-key
+    depends_on:
+      - queue-manager
+    networks:
+      - dtqs-network
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.worker
+    environment:
+      QUEUE_MANAGER_ADDR: queue-manager:50051
+    depends_on:
+      - queue-manager
+    networks:
+      - dtqs-network
+    restart: unless-stopped
+    deploy:
+      replicas: 3
+
+volumes:
+  mongodb_data:
+
+networks:
+  dtqs-network:
+    driver: bridge
